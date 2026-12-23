@@ -1,0 +1,185 @@
+@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600&display=swap');
+
+.site-nav {
+  font-family: 'Fredoka', sans-serif;
+  background: #1B4B43;
+  color: #fff;
+  padding: 1rem 1.5rem;
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.site-nav h2 {
+  margin: 0;
+  font-size: 1.4rem;
+}
+
+.site-nav a {
+  color: #FFC145;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.site-nav a:hover {
+  text-decoration: underline;
+}
+
+.home-page {
+  font-family: 'Inter', sans-serif;
+  background: #FFFBF2;
+  min-height: 100vh;
+  padding: 2rem 1.5rem 4rem;
+}
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-bottom: 2rem;
+}
+
+.filter-btn {
+  font-family: 'Fredoka', sans-serif;
+  font-weight: 600;
+  font-size: 0.9rem;
+  padding: 0.5rem 1.1rem;
+  border-radius: 999px;
+  border: 2px solid #1B4B43;
+  background: #fff;
+  color: #1B4B43;
+  cursor: pointer;
+  text-transform: capitalize;
+  transition: all 0.15s ease;
+}
+
+.filter-btn:hover {
+  background: #FFC145;
+}
+
+.filter-btn.active {
+  background: #1B4B43;
+  color: #fff;
+}
+
+.offers-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.3rem;
+  align-items: flex-start;
+}
+
+.offer-tile {
+  background: #fff;
+  border: 3px solid #1B4B43;
+  border-radius: 18px;
+  padding: 1.2rem;
+  width: 260px;
+  box-shadow: 5px 5px 0px #FFC145;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  position: relative;
+}
+
+.offer-tile:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 7px 7px 0px #FFC145;
+}
+
+.offer-tile h3 {
+  font-family: 'Fredoka', sans-serif;
+  font-size: 1.15rem;
+  margin: 0 0 0.4rem;
+  color: #1B4B43;
+}
+
+.offer-tile .offer-title {
+  font-weight: 600;
+  color: #FF6B4A;
+  margin: 0 0 0.5rem;
+}
+
+.offer-tile p {
+  font-size: 0.88rem;
+  color: #444;
+  margin: 0.25rem 0;
+}
+
+.discount-tag {
+  display: inline-block;
+  font-family: 'Fredoka', sans-serif;
+  font-weight: 600;
+  font-size: 0.8rem;
+  background: #2E86AB;
+  color: #fff;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  margin-bottom: 0.5rem;
+  transform: rotate(-2deg);
+}
+
+.category-tag {
+  display: inline-block;
+  font-family: 'Fredoka', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  background: #FFC145;
+  color: #1B4B43;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  margin-top: 0.4rem;
+}
+
+.expiry-note {
+  font-size: 0.78rem;
+  color: #999;
+  margin-top: 0.5rem;
+}
+
+.empty-state {
+  font-family: 'Fredoka', sans-serif;
+  font-size: 1.1rem;
+  color: #999;
+  padding: 2rem;
+  text-align: center;
+}
+
+.search-bar {
+  font-family: 'Inter', sans-serif;
+  width: 100%;
+  max-width: 400px;
+  padding: 0.7rem 1rem;
+  border: 2px solid #1B4B43;
+  border-radius: 999px;
+  margin-bottom: 1.2rem;
+  display: block;
+}
+
+.sort-bar {
+  font-family: 'Fredoka', sans-serif;
+  margin-bottom: 1.5rem;
+  font-size: 0.9rem;
+}
+
+.sort-bar select {
+  font-family: 'Inter', sans-serif;
+  padding: 0.4rem 0.8rem;
+  border-radius: 8px;
+  border: 2px solid #E5DFD0;
+  margin-left: 0.5rem;
+}
+
+@media (max-width: 600px) {
+  .site-nav {
+    flex-wrap: wrap;
+    gap: 0.8rem;
+  }
+  .offer-tile {
+    width: 100%;
+  }
+  .home-page {
+    padding: 1.2rem 1rem 3rem;
+  }
+}
