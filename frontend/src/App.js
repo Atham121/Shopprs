@@ -3,6 +3,8 @@ import { Routes, Route, Link } from "react-router-dom";
 import Admin from "./Admin";
 import "./App.css";
 
+const API = process.env.REACT_APP_API_URL || "http://localhost:8000";
+
 function Home() {
   const [offers, setOffers] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState("all");
@@ -13,13 +15,13 @@ function Home() {
   const [galleryIndex, setGalleryIndex] = useState(0);
 
   useEffect(() => {
-    fetch("http://localhost:8000/offers")
+    fetch(`${API}/offers`)
       .then((res) => res.json())
       .then((data) => setOffers(data))
       .catch((err) => console.error(err));
   }, []);
 
-  const categories = ["all", ...new Set(offers.map((o) => o.category))];
+  const categories = ["all", ...new Set(offers.map((o) => o.category).filter(Boolean))];
   const areas = ["all", ...new Set(offers.map((o) => o.area).filter(Boolean))];
 
   const today = new Date().toISOString().split("T")[0];

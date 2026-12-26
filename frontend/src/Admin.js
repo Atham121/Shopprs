@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import "./Admin.css";
 
+const API = process.env.REACT_APP_API_URL || "http://localhost:8000";
+
 function Admin() {
   const [token, setToken] = useState(sessionStorage.getItem("admin_token") || "");
   const [passwordInput, setPasswordInput] = useState("");
@@ -10,7 +12,7 @@ function Admin() {
     e.preventDefault();
     setAuthError("");
     try {
-      const res = await fetch("http://localhost:8000/admin-login", {
+      const res = await fetch(`${API}/admin-login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ password: passwordInput }),
@@ -51,7 +53,7 @@ function Admin() {
   const itemsPerPage = 10;
 
   const fetchOffers = () => {
-    fetch("http://localhost:8000/offers")
+    fetch(`${API}/offers`)
       .then((res) => res.json())
       .then((data) => setOffers(data))
       .catch((err) => console.error(err));
@@ -75,7 +77,7 @@ function Admin() {
       for (const file of files) {
         const formData = new FormData();
         formData.append("file", file);
-        const res = await fetch("http://localhost:8000/upload-image", {
+        const res = await fetch(`${API}/upload-image`, {
           method: "POST",
           headers: { Authorization: `Bearer ${token}` },
           body: formData,
@@ -84,6 +86,10 @@ function Admin() {
           setMessage("Session expired. Please log in again.");
           sessionStorage.removeItem("admin_token");
           setToken("");
+          return;
+        }
+        if (!res.ok) {
+          setMessage("Image upload failed.");
           return;
         }
         const data = await res.json();
@@ -107,9 +113,7 @@ function Admin() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const url = editingId
-      ? `http://localhost:8000/offers/${editingId}`
-      : "http://localhost:8000/offers";
+    const url = editingId ? `${API}/offers/${editingId}` : `${API}/offers`;
     const method = editingId ? "PUT" : "POST";
 
     const res = await fetch(url, {
@@ -155,7 +159,7 @@ function Admin() {
 
   const handleDelete = async (id) => {
     if (!window.confirm("Delete this offer?")) return;
-    const res = await fetch(`http://localhost:8000/offers/${id}`, {
+    const res = await fetch(`${API}/offers/${id}`, {
       method: "DELETE",
       headers: { Authorization: `Bearer ${token}` },
     });
@@ -176,7 +180,7 @@ function Admin() {
     setEditingId(null);
   };
 
-  const categories = ["all", ...new Set(offers.map((o) => o.category))];
+  const categories = ["all", ...new Set(offers.map((o) => o.category).filter(Boolean))];
 
   let filteredOffers = offers.filter((o) => {
     const matchesSearch =

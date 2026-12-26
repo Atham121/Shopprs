@@ -3,10 +3,9 @@ from motor.motor_asyncio import AsyncIOMotorClient
 from dotenv import load_dotenv
 from bson import ObjectId
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
+import cloudinary
+import cloudinary.uploader
 import os
-import shutil
-import uuid
 
 from models import Offer
 
@@ -14,16 +13,27 @@ load_dotenv()
 
 app = FastAPI()
 
+# Comma-separated list of allowed frontend URLs, e.g. "http://localhost:3000,https://shopprs.vercel.app"
+origins = [
+    o.strip()
+    for o in os.getenv("FRONTEND_URL", "http://localhost:3000").split(",")
+    if o.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-os.makedirs("uploads", exist_ok=True)
-app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+cloudinary.config(
+    cloud_name=os.getenv("CLOUDINARY_CLOUD_NAME"),
+    api_key=os.getenv("CLOUDINARY_API_KEY"),
+    api_secret=os.getenv("CLOUDINARY_API_SECRET"),
+    secure=True,
+)
 
 client = AsyncIOMotorClient(os.getenv("MONGO_URI"))
 db = client[os.getenv("DB_NAME")]
@@ -103,9 +113,7 @@ async def delete_offer(offer_id: str, authorization: str = Header(None)):
 @app.post("/upload-image")
 async def upload_image(file: UploadFile = File(...), authorization: str = Header(None)):
     verify_token(authorization)
-    ext = file.filename.split(".")[-1]
-    filename = f"{uuid.uuid4()}.{ext}"
-    filepath = f"uploads/{filename}"
-    with open(filepath, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
-    return {"image_url": f"http://localhost:8000/uploads/{filename}"}
+    if not file.content_type or not file.content_type.startswith("image/"):
+        raise HTTPException(status_code=400, detail="Only image files are allowed")
+    result = cloudinary.uploader.upload(file.file, folder="shopprs")
+    return {"image_url": result["secure_url"]}
