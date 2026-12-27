@@ -3,6 +3,25 @@ import "./Admin.css";
 
 const API = process.env.REACT_APP_API_URL || "http://localhost:8000";
 
+// PDF -> image settings. Lower these to save storage, raise them for sharper text.
+const PDF_PAGE_WIDTH = 1200; // width in pixels of each converted page
+const PDF_JPEG_QUALITY = 0.7; // 0 to 1
+const PDFJS_VERSION = "3.11.174";
+
+// Loads the PDF reader library from a CDN only when it is first needed.
+const loadPdfJs = () =>
+  new Promise((resolve, reject) => {
+    if (window.pdfjsLib) return resolve(window.pdfjsLib);
+    const script = document.createElement("script");
+    script.src = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_VERSION}/pdf.min.js`;
+    script.onload = () => {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_VERSION}/pdf.worker.min.js`;
+      resolve(window.pdfjsLib);
+    };
+    script.onerror = () => reject(new Error("Could not load the PDF reader"));
+    document.body.appendChild(script);
+  });
+
 function Admin() {
   const [token, setToken] = useState(sessionStorage.getItem("admin_token") || "");
   const [passwordInput, setPasswordInput] = useState("");
@@ -45,6 +64,7 @@ function Admin() {
   const [editingId, setEditingId] = useState(null);
   const [message, setMessage] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState("");
 
   const [search, setSearch] = useState("");
   const [filterCategory, setFilterCategory] = useState("all");
@@ -109,6 +129,65 @@ function Admin() {
       ...prev,
       images: prev.images.filter((_, i) => i !== index),
     }));
+  };
+
+  const handlePdfUpload = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setUploading(true);
+    setMessage("");
+    try {
+      const pdfjsLib = await loadPdfJs();
+      const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+
+      for (let i = 1; i <= pdf.numPages; i++) {
+        setProgress(`Converting and uploading page ${i} of ${pdf.numPages}...`);
+        const page = await pdf.getPage(i);
+        const baseViewport = page.getViewport({ scale: 1 });
+        const viewport = page.getViewport({ scale: PDF_PAGE_WIDTH / baseViewport.width });
+
+        const canvas = document.createElement("canvas");
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport }).promise;
+
+        const blob = await new Promise((resolve) =>
+          canvas.toBlob(resolve, "image/jpeg", PDF_JPEG_QUALITY)
+        );
+        page.cleanup();
+        canvas.width = 0;
+        canvas.height = 0;
+
+        const formData = new FormData();
+        formData.append("file", blob, `page-${i}.jpg`);
+        const res = await fetch(`${API}/upload-image`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          body: formData,
+        });
+        if (res.status === 401) {
+          setMessage("Session expired. Please log in again.");
+          sessionStorage.removeItem("admin_token");
+          setToken("");
+          return;
+        }
+        if (!res.ok) throw new Error("Upload failed");
+        const data = await res.json();
+        setForm((prev) => ({ ...prev, images: [...prev.images, data.image_url] }));
+      }
+      setMessage(`Added ${pdf.numPages} pages from the PDF.`);
+    } catch (err) {
+      console.error(err);
+      setMessage("PDF conversion failed. Pages uploaded so far are kept in the form.");
+    } finally {
+      setUploading(false);
+      setProgress("");
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -257,8 +336,14 @@ function Admin() {
         <input name="description" placeholder="Description" value={form.description} onChange={handleChange} />
         <input name="discount" placeholder="Discount (e.g. 20%)" value={form.discount} onChange={handleChange} />
         <div>
-          <input type="file" accept="image/*" multiple onChange={handleImageUpload} />
-          {uploading && <p style={{ fontSize: "0.85rem", color: "#999" }}>Uploading...</p>}
+          <input type="file" accept="image/*" multiple onChange={handleImageUpload} disabled={uploading} />
+          <p style={{ fontSize: "0.8rem", color: "#888", margin: "0.6rem 0 0.2rem" }}>
+            Or upload a PDF flyer (each page becomes an image):
+          </p>
+          <input type="file" accept="application/pdf" onChange={handlePdfUpload} disabled={uploading} />
+          {uploading && (
+            <p style={{ fontSize: "0.85rem", color: "#999" }}>{progress || "Uploading..."}</p>
+          )}
           {form.images.length > 0 && (
             <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginTop: "0.5rem" }}>
               {form.images.map((url, i) => (
