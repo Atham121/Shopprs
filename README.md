@@ -130,3 +130,6 @@ shopprs/
 - Item-level catalog, so a search like "kettle" returns every kettle across all shops
 - PDF flyer upload with automatic page-to-image conversion and OCR-assisted item extraction
 - Shop owner accounts to manage their own offers
+
+
+![Tests](https://github.com/Atham121/Shopprs/actions/workflows/tests.yml/badge.svg)
