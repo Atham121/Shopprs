@@ -12,3 +12,5 @@ frontend/build/
 # OS / editor
 .DS_Store
 .vscode/
+.venv/
+.pytest_cache/
