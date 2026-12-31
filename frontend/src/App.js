@@ -13,13 +13,22 @@ function Home() {
   const [sortBy, setSortBy] = useState("newest");
   const [galleryImages, setGalleryImages] = useState(null);
   const [galleryIndex, setGalleryIndex] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    setLoading(true);
+    setError(false);
     fetch(`${API}/offers`)
-      .then((res) => res.json())
+      .then((res) => {
+        if (!res.ok) throw new Error("Request failed");
+        return res.json();
+      })
       .then((data) => setOffers(data))
-      .catch((err) => console.error(err));
-  }, []);
+      .catch(() => setError(true))
+      .finally(() => setLoading(false));
+  }, [attempt]);
 
   const categories = ["all", ...new Set(offers.map((o) => o.category).filter(Boolean))];
   const areas = ["all", ...new Set(offers.map((o) => o.area).filter(Boolean))];
@@ -92,7 +101,19 @@ function Home() {
         </select>
       </div>
 
-      {filteredOffers.length === 0 ? (
+        {loading ? (
+        <div className="status-box">
+          <div className="spinner"></div>
+          <p>Loading offers... the server may take up to a minute to wake up on the first visit.</p>
+        </div>
+      ) : error ? (
+        <div className="status-box">
+          <p>Couldn't reach the server.</p>
+          <button className="filter-btn active" onClick={() => setAttempt((a) => a + 1)}>
+            Try again
+          </button>
+        </div>
+      ) : filteredOffers.length === 0 ? (
         <div className="empty-state">No offers found — try a different search or filter.</div>
       ) : (
         <div className="offers-grid">
