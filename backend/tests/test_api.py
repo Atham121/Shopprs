@@ -1,3 +1,6 @@
+import jwt
+from datetime import datetime, timedelta, timezone
+
 def test_root_is_running(client):
     res = client.get("/")
     assert res.status_code == 200
@@ -18,7 +21,7 @@ def test_login_with_wrong_password_is_rejected(client):
 def test_login_with_correct_password_returns_token(client):
     res = client.post("/admin-login", json={"password": "test-password"})
     assert res.status_code == 200
-    assert res.json()["token"] == "test-token"
+    assert res.json()["token"]
 
 
 def test_create_offer_requires_token(client, sample_offer):
@@ -86,4 +89,38 @@ def test_delete_requires_token(client, auth, sample_offer):
 
 def test_upload_requires_token(client):
     res = client.post("/upload-image", files={"file": ("a.png", b"data", "image/png")})
+    assert res.status_code == 401
+
+
+
+def test_expired_token_is_rejected(client, sample_offer):
+    import main
+    expired = jwt.encode(
+        {"sub": "admin", "exp": datetime.now(timezone.utc) - timedelta(hours=1)},
+        main.JWT_SECRET,
+        algorithm="HS256",
+    )
+    res = client.post(
+        "/offers", json=sample_offer, headers={"Authorization": f"Bearer {expired}"}
+    )
+    assert res.status_code == 401
+    assert res.json()["detail"] == "Token expired"
+
+
+def test_token_with_wrong_secret_is_rejected(client, sample_offer):
+    fake = jwt.encode(
+        {"sub": "admin", "exp": datetime.now(timezone.utc) + timedelta(hours=1)},
+        "a-completely-different-secret-key-1234567890",
+        algorithm="HS256",
+    )
+    res = client.post(
+        "/offers", json=sample_offer, headers={"Authorization": f"Bearer {fake}"}
+    )
+    assert res.status_code == 401
+
+
+def test_garbage_token_is_rejected(client, sample_offer):
+    res = client.post(
+        "/offers", json=sample_offer, headers={"Authorization": "Bearer not-a-token"}
+    )
     assert res.status_code == 401

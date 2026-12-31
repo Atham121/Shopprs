@@ -1,8 +1,12 @@
+from datetime import datetime, timedelta, timezone
+
 from fastapi import FastAPI, HTTPException, Header, UploadFile, File
 from motor.motor_asyncio import AsyncIOMotorClient
 from dotenv import load_dotenv
 from bson import ObjectId
 from fastapi.middleware.cors import CORSMiddleware
+import bcrypt
+import jwt
 import cloudinary
 import cloudinary.uploader
 import os
@@ -39,8 +43,10 @@ client = AsyncIOMotorClient(os.getenv("MONGO_URI"))
 db = client[os.getenv("DB_NAME")]
 offers_collection = db["offers"]
 
-ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD")
-ADMIN_TOKEN = os.getenv("ADMIN_TOKEN")
+ADMIN_PASSWORD_HASH = os.getenv("ADMIN_PASSWORD_HASH")
+JWT_SECRET = os.getenv("JWT_SECRET")
+JWT_ALGORITHM = "HS256"
+TOKEN_HOURS = 8
 
 
 def offer_serializer(offer) -> dict:
@@ -48,8 +54,23 @@ def offer_serializer(offer) -> dict:
     return offer
 
 
+def create_token() -> str:
+    payload = {
+        "sub": "admin",
+        "exp": datetime.now(timezone.utc) + timedelta(hours=TOKEN_HOURS),
+    }
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
 def verify_token(authorization: str = Header(None)):
-    if authorization != f"Bearer {ADMIN_TOKEN}":
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    token = authorization[len("Bearer "):]
+    try:
+        jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Token expired")
+    except jwt.InvalidTokenError:
         raise HTTPException(status_code=401, detail="Unauthorized")
 
 
@@ -60,8 +81,13 @@ def read_root():
 
 @app.post("/admin-login")
 async def admin_login(credentials: dict):
-    if credentials.get("password") == ADMIN_PASSWORD:
-        return {"token": ADMIN_TOKEN}
+    password = credentials.get("password") or ""
+    if not isinstance(password, str) or not ADMIN_PASSWORD_HASH:
+        raise HTTPException(status_code=401, detail="Wrong password")
+    # bcrypt only reads the first 72 bytes
+    password_bytes = password.encode()[:72]
+    if bcrypt.checkpw(password_bytes, ADMIN_PASSWORD_HASH.encode()):
+        return {"token": create_token()}
     raise HTTPException(status_code=401, detail="Wrong password")
 
 
@@ -84,7 +110,7 @@ async def get_offer(offer_id: str):
 @app.post("/offers")
 async def create_offer(offer: Offer, authorization: str = Header(None)):
     verify_token(authorization)
-    result = await offers_collection.insert_one(offer.dict())
+    result = await offers_collection.insert_one(offer.model_dump())
     new_offer = await offers_collection.find_one({"_id": result.inserted_id})
     return offer_serializer(new_offer)
 
@@ -93,7 +119,7 @@ async def create_offer(offer: Offer, authorization: str = Header(None)):
 async def update_offer(offer_id: str, offer: Offer, authorization: str = Header(None)):
     verify_token(authorization)
     result = await offers_collection.update_one(
-        {"_id": ObjectId(offer_id)}, {"$set": offer.dict()}
+        {"_id": ObjectId(offer_id)}, {"$set": offer.model_dump()}
     )
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Offer not found")

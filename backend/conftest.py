@@ -1,10 +1,11 @@
 import os
+import bcrypt
 
 # Set test settings BEFORE main.py is imported, so tests never use your real .env values.
 os.environ["MONGO_URI"] = "mongodb://localhost:27017"
 os.environ["DB_NAME"] = "test_db"
-os.environ["ADMIN_PASSWORD"] = "test-password"
-os.environ["ADMIN_TOKEN"] = "test-token"
+os.environ["ADMIN_PASSWORD_HASH"] = bcrypt.hashpw(b"test-password", bcrypt.gensalt()).decode()
+os.environ["JWT_SECRET"] = "test-secret-key-for-automated-tests-only"
 os.environ["FRONTEND_URL"] = "http://localhost:3000"
 
 import pytest
@@ -24,8 +25,8 @@ def client(monkeypatch):
 
 @pytest.fixture
 def auth():
-    return {"Authorization": "Bearer test-token"}
-
+    import main
+    return {"Authorization": f"Bearer {main.create_token()}"}
 
 @pytest.fixture
 def sample_offer():
