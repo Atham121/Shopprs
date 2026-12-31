@@ -124,3 +124,11 @@ def test_garbage_token_is_rejected(client, sample_offer):
         "/offers", json=sample_offer, headers={"Authorization": "Bearer not-a-token"}
     )
     assert res.status_code == 401
+
+
+def test_login_is_rate_limited(client):
+    for _ in range(5):
+        res = client.post("/admin-login", json={"password": "wrong"})
+        assert res.status_code == 401
+    res = client.post("/admin-login", json={"password": "wrong"})
+    assert res.status_code == 429

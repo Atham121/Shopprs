@@ -17,6 +17,8 @@ from mongomock_motor import AsyncMongoMockClient
 def client(monkeypatch):
     import main
 
+    main.limiter.reset()
+
     # Swap the real Atlas collection for a fresh in-memory fake for every test.
     fake_collection = AsyncMongoMockClient()["test_db"]["offers"]
     monkeypatch.setattr(main, "offers_collection", fake_collection)
@@ -27,6 +29,7 @@ def client(monkeypatch):
 def auth():
     import main
     return {"Authorization": f"Bearer {main.create_token()}"}
+
 
 @pytest.fixture
 def sample_offer():

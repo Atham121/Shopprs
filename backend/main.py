@@ -1,12 +1,15 @@
 from datetime import datetime, timedelta, timezone
 
-from fastapi import FastAPI, HTTPException, Header, UploadFile, File
+from fastapi import FastAPI, HTTPException, Header, UploadFile, File, Request
 from motor.motor_asyncio import AsyncIOMotorClient
 from dotenv import load_dotenv
 from bson import ObjectId
 from fastapi.middleware.cors import CORSMiddleware
 import bcrypt
 import jwt
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
 import cloudinary
 import cloudinary.uploader
 import os
@@ -15,7 +18,19 @@ from models import Offer
 
 load_dotenv()
 
+def client_ip(request: Request) -> str:
+    # On Render, the real visitor IP arrives in the X-Forwarded-For header
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return get_remote_address(request)
+
+
+limiter = Limiter(key_func=client_ip)
+
 app = FastAPI()
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 # Comma-separated list of allowed frontend URLs, e.g. "http://localhost:3000,https://shopprs.vercel.app"
 origins = [
@@ -80,7 +95,8 @@ def read_root():
 
 
 @app.post("/admin-login")
-async def admin_login(credentials: dict):
+@limiter.limit("5/minute")
+async def admin_login(request: Request, credentials: dict):
     password = credentials.get("password") or ""
     if not isinstance(password, str) or not ADMIN_PASSWORD_HASH:
         raise HTTPException(status_code=401, detail="Wrong password")
