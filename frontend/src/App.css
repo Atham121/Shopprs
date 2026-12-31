@@ -204,3 +204,15 @@
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
+
+
+.load-more-box {
+  text-align: center;
+  margin: 1.5rem 0 2.5rem;
+}
+
+.result-count {
+  color: #1B4B43;
+  font-family: Inter, sans-serif;
+  margin-bottom: 0.8rem;
+}

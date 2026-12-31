@@ -132,3 +132,38 @@ def test_login_is_rate_limited(client):
         assert res.status_code == 401
     res = client.post("/admin-login", json={"password": "wrong"})
     assert res.status_code == 429
+
+
+
+def test_browse_paginates(client, auth, sample_offer):
+    for i in range(5):
+        offer = dict(sample_offer, shop_name=f"Shop{i}")
+        client.post("/offers", json=offer, headers=auth)
+    first = client.get("/browse?page=1&limit=2").json()
+    assert first["total"] == 5
+    assert first["pages"] == 3
+    assert len(first["items"]) == 2
+    last = client.get("/browse?page=3&limit=2").json()
+    assert len(last["items"]) == 1
+
+
+def test_browse_filters_and_hides_expired(client, auth, sample_offer):
+    client.post("/offers", json=sample_offer, headers=auth)
+    expired = dict(sample_offer, shop_name="OldShop", expiry_date="2020-01-01")
+    client.post("/offers", json=expired, headers=auth)
+    gym = dict(sample_offer, shop_name="FitZone", category="gym")
+    client.post("/offers", json=gym, headers=auth)
+
+    assert client.get("/browse").json()["total"] == 2
+    assert client.get("/browse?category=gym").json()["total"] == 1
+    assert client.get("/browse?search=fitzone").json()["total"] == 1
+
+
+
+def test_filters_lists_categories_and_areas(client, auth, sample_offer):
+    client.post("/offers", json=sample_offer, headers=auth)
+    gym = dict(sample_offer, category="gym", area="muweilah")
+    client.post("/offers", json=gym, headers=auth)
+    res = client.get("/filters").json()
+    assert res["categories"] == ["gym", "supermarket"]
+    assert res["areas"] == ["muweilah", "rolla"]

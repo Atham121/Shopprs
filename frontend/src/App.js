@@ -4,60 +4,115 @@ import Admin from "./Admin";
 import "./App.css";
 
 const API = process.env.REACT_APP_API_URL || "http://localhost:8000";
+const PAGE_SIZE = 12;
+
+function buildQuery({ page, category, area, search, sort }) {
+  const params = new URLSearchParams({ page, limit: PAGE_SIZE, sort });
+  if (category !== "all") params.set("category", category);
+  if (area !== "all") params.set("area", area);
+  if (search.trim()) params.set("search", search.trim());
+  return params.toString();
+}
 
 function Home() {
   const [offers, setOffers] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(1);
+  const [categories, setCategories] = useState([]);
+  const [areas, setAreas] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [selectedArea, setSelectedArea] = useState("all");
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [sortBy, setSortBy] = useState("newest");
   const [galleryImages, setGalleryImages] = useState(null);
   const [galleryIndex, setGalleryIndex] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState(false);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
+  // Filter buttons come from the server, so they cover all offers, not just the loaded page
   useEffect(() => {
+    fetch(`${API}/filters`)
+      .then((res) => res.json())
+      .then((data) => {
+        setCategories(data.categories || []);
+        setAreas(data.areas || []);
+      })
+      .catch(() => {});
+  }, [attempt]);
+
+  // Wait a moment after typing before asking the server
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 400);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  // Load the first page whenever a filter, search or sort changes
+  useEffect(() => {
+    let cancelled = false;
     setLoading(true);
     setError(false);
-    fetch(`${API}/offers`)
+    setMoreError(false);
+    const query = buildQuery({
+      page: 1,
+      category: selectedCategory,
+      area: selectedArea,
+      search: debouncedSearch,
+      sort: sortBy,
+    });
+    fetch(`${API}/browse?${query}`)
       .then((res) => {
         if (!res.ok) throw new Error("Request failed");
         return res.json();
       })
-      .then((data) => setOffers(data))
-      .catch(() => setError(true))
-      .finally(() => setLoading(false));
-  }, [attempt]);
+      .then((data) => {
+        if (cancelled) return;
+        setOffers(data.items);
+        setTotal(data.total);
+        setPage(data.page);
+        setPages(data.pages);
+        setHasLoaded(true);
+      })
+      .catch(() => {
+        if (!cancelled) setError(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedCategory, selectedArea, debouncedSearch, sortBy, attempt]);
 
-  const categories = ["all", ...new Set(offers.map((o) => o.category).filter(Boolean))];
-  const areas = ["all", ...new Set(offers.map((o) => o.area).filter(Boolean))];
-
-  const today = new Date().toISOString().split("T")[0];
-
-  let filteredOffers = offers.filter((o) => {
-    const matchesCategory = selectedCategory === "all" || o.category === selectedCategory;
-    const matchesArea = selectedArea === "all" || o.area === selectedArea;
-    const notExpired = !o.expiry_date || o.expiry_date >= today;
-    const matchesSearch =
-      o.shop_name.toLowerCase().includes(search.toLowerCase()) ||
-      o.title.toLowerCase().includes(search.toLowerCase());
-    return matchesCategory && matchesArea && notExpired && matchesSearch;
-  });
-
-  if (sortBy === "newest") {
-    filteredOffers = [...filteredOffers].reverse();
-  } else if (sortBy === "expiry") {
-    filteredOffers = [...filteredOffers].sort((a, b) => {
-      if (!a.expiry_date) return 1;
-      if (!b.expiry_date) return -1;
-      return new Date(a.expiry_date) - new Date(b.expiry_date);
+  const loadMore = () => {
+    setLoadingMore(true);
+    setMoreError(false);
+    const query = buildQuery({
+      page: page + 1,
+      category: selectedCategory,
+      area: selectedArea,
+      search: debouncedSearch,
+      sort: sortBy,
     });
-  } else if (sortBy === "shop") {
-    filteredOffers = [...filteredOffers].sort((a, b) =>
-      a.shop_name.localeCompare(b.shop_name)
-    );
-  }
+    fetch(`${API}/browse?${query}`)
+      .then((res) => {
+        if (!res.ok) throw new Error("Request failed");
+        return res.json();
+      })
+      .then((data) => {
+        setOffers((prev) => [...prev, ...data.items]);
+        setTotal(data.total);
+        setPage(data.page);
+        setPages(data.pages);
+      })
+      .catch(() => setMoreError(true))
+      .finally(() => setLoadingMore(false));
+  };
 
   return (
     <div className="home-page">
@@ -69,7 +124,7 @@ function Home() {
       />
 
       <div className="filter-bar">
-        {categories.map((cat) => (
+        {["all", ...categories].map((cat) => (
           <button
             key={cat}
             onClick={() => setSelectedCategory(cat)}
@@ -81,7 +136,7 @@ function Home() {
       </div>
 
       <div className="filter-bar">
-        {areas.map((area) => (
+        {["all", ...areas].map((area) => (
           <button
             key={area}
             onClick={() => setSelectedArea(area)}
@@ -101,10 +156,14 @@ function Home() {
         </select>
       </div>
 
-        {loading ? (
+      {loading ? (
         <div className="status-box">
           <div className="spinner"></div>
-          <p>Loading offers... the server may take up to a minute to wake up on the first visit.</p>
+          <p>
+            {hasLoaded
+              ? "Loading offers..."
+              : "Loading offers... the server may take up to a minute to wake up on the first visit."}
+          </p>
         </div>
       ) : error ? (
         <div className="status-box">
@@ -113,41 +172,55 @@ function Home() {
             Try again
           </button>
         </div>
-      ) : filteredOffers.length === 0 ? (
+      ) : offers.length === 0 ? (
         <div className="empty-state">No offers found — try a different search or filter.</div>
       ) : (
-        <div className="offers-grid">
-          {filteredOffers.map((offer) => (
-            <div
-              key={offer._id}
-              className="offer-tile"
-              onClick={() => {
-                if (offer.images && offer.images.length > 0) {
-                  setGalleryImages(offer.images);
-                  setGalleryIndex(0);
-                }
-              }}
-              style={{ cursor: offer.images && offer.images.length > 0 ? "pointer" : "default" }}
-            >
-              {offer.images && offer.images[0] && (
-                <img
-                  src={offer.images[0]}
-                  alt={offer.shop_name}
-                  style={{ width: "100%", height: "140px", objectFit: "cover", borderRadius: "10px", marginBottom: "0.6rem" }}
-                />
-              )}
-              {offer.discount && <div className="discount-tag">{offer.discount}</div>}
-              <h3>{offer.shop_name}</h3>
-              <p className="offer-title">{offer.title}</p>
-              {offer.description && <p>{offer.description}</p>}
-              <span className="category-tag">{offer.category}</span>{" "}
-              <span className="category-tag">{offer.area}</span>
-              {offer.expiry_date && (
-                <p className="expiry-note">Expires {offer.expiry_date}</p>
-              )}
-            </div>
-          ))}
-        </div>
+        <>
+          <div className="offers-grid">
+            {offers.map((offer) => (
+              <div
+                key={offer._id}
+                className="offer-tile"
+                onClick={() => {
+                  if (offer.images && offer.images.length > 0) {
+                    setGalleryImages(offer.images);
+                    setGalleryIndex(0);
+                  }
+                }}
+                style={{ cursor: offer.images && offer.images.length > 0 ? "pointer" : "default" }}
+              >
+                {offer.images && offer.images[0] && (
+                  <img
+                    src={offer.images[0]}
+                    alt={offer.shop_name}
+                    style={{ width: "100%", height: "140px", objectFit: "cover", borderRadius: "10px", marginBottom: "0.6rem" }}
+                  />
+                )}
+                {offer.discount && <div className="discount-tag">{offer.discount}</div>}
+                <h3>{offer.shop_name}</h3>
+                <p className="offer-title">{offer.title}</p>
+                {offer.description && <p>{offer.description}</p>}
+                <span className="category-tag">{offer.category}</span>{" "}
+                <span className="category-tag">{offer.area}</span>
+                {offer.expiry_date && (
+                  <p className="expiry-note">Expires {offer.expiry_date}</p>
+                )}
+              </div>
+            ))}
+          </div>
+
+          <div className="load-more-box">
+            <p className="result-count">
+              Showing {offers.length} of {total} offers
+            </p>
+            {page < pages && (
+              <button className="filter-btn active" onClick={loadMore} disabled={loadingMore}>
+                {loadingMore ? "Loading..." : "Load more"}
+              </button>
+            )}
+            {moreError && <p className="result-count">Couldn't load more offers. Please try again.</p>}
+          </div>
+        </>
       )}
 
       {galleryImages && (

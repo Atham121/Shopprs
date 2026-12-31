@@ -12,6 +12,8 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 import cloudinary
 import cloudinary.uploader
+import math
+import re
 import os
 
 from models import Offer
@@ -113,6 +115,74 @@ async def get_offers():
     async for offer in offers_collection.find():
         offers.append(offer_serializer(offer))
     return offers
+
+
+@app.get("/browse")
+async def browse_offers(
+    page: int = 1,
+    limit: int = 12,
+    category: str = "",
+    area: str = "",
+    search: str = "",
+    sort: str = "newest",
+):
+    page = max(page, 1)
+    limit = min(max(limit, 1), 50)
+    today = datetime.now(timezone.utc).date().isoformat()
+
+    # Expired offers are hidden; offers with no expiry date stay visible
+    conditions = [
+        {"$or": [{"expiry_date": None}, {"expiry_date": ""}, {"expiry_date": {"$gte": today}}]}
+    ]
+    if category:
+        conditions.append({"category": category})
+    if area:
+        conditions.append({"area": area})
+    if search:
+        pattern = {"$regex": re.escape(search), "$options": "i"}
+        conditions.append({"$or": [{"shop_name": pattern}, {"title": pattern}]})
+    query = {"$and": conditions}
+
+    if sort == "expiry":
+        sort_stage = {"_expiry_key": 1, "_id": -1}
+    elif sort == "shop":
+        sort_stage = {"_shop_key": 1, "_id": -1}
+    else:
+        sort_stage = {"_id": -1}
+
+    total = await offers_collection.count_documents(query)
+    pipeline = [
+        {"$match": query},
+        {
+            "$addFields": {
+                "_expiry_key": {
+                    "$cond": [{"$in": ["$expiry_date", [None, ""]]}, "9999-12-31", "$expiry_date"]
+                },
+                "_shop_key": {"$toLower": "$shop_name"},
+            }
+        },
+        {"$sort": sort_stage},
+        {"$skip": (page - 1) * limit},
+        {"$limit": limit},
+        {"$project": {"_expiry_key": 0, "_shop_key": 0}},
+    ]
+    items = [offer_serializer(o) async for o in offers_collection.aggregate(pipeline)]
+    return {
+        "items": items,
+        "total": total,
+        "page": page,
+        "pages": max(math.ceil(total / limit), 1),
+    }
+
+
+@app.get("/filters")
+async def get_filters():
+    categories = await offers_collection.distinct("category")
+    areas = await offers_collection.distinct("area")
+    return {
+        "categories": sorted(c for c in categories if c),
+        "areas": sorted(a for a in areas if a),
+    }
 
 
 @app.get("/offers/{offer_id}")
