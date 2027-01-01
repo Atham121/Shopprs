@@ -139,6 +139,23 @@ npm start
 
 Open `http://localhost:3000`. The admin page is at `/admin`. To point the frontend at a deployed backend, set `REACT_APP_API_URL` (defaults to `http://localhost:8000`).
 
+## Running with Docker
+
+The quickest way to run everything (frontend, backend and a local MongoDB) with one command. You only need [Docker Desktop](https://www.docker.com/products/docker-desktop/).
+
+```bash
+cd backend
+cp .env.example .env         # Windows: copy .env.example .env
+```
+
+Edit `backend/.env` with your own values (see "Running Locally" for how to generate the hash and the secret). Keep the single quotes around `ADMIN_PASSWORD_HASH`, because the hash contains `$` characters. `MONGO_URI` is not needed for Docker, since Compose starts its own MongoDB. Then, from the project root:
+
+```bash
+docker compose up --build
+```
+
+Open `http://localhost:3000` (admin at `/admin`). The local database starts empty, so add offers through the admin page. Stop with `Ctrl + C`; your data is kept in a Docker volume. `docker compose down` removes the containers.
+
 ## Running the Tests
 
 The tests use an in-memory fake MongoDB, so they need no database or secrets.
