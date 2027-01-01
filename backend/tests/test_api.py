@@ -167,3 +167,7 @@ def test_filters_lists_categories_and_areas(client, auth, sample_offer):
     res = client.get("/filters").json()
     assert res["categories"] == ["gym", "supermarket"]
     assert res["areas"] == ["muweilah", "rolla"]
+
+
+def test_root_accepts_head_requests(client):
+    assert client.head("/").status_code == 200
